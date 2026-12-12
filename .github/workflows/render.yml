@@ -1,1 +1,55 @@
+name: Render Blender Scene
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'steampunk_plaza_blender.py'
+      - '.github/workflows/render.yml'
+  workflow_dispatch:
 
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies for Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxi6 libsm6 libice6 libxkbcommon0 xz-utils
+
+      - name: Cache Blender 4.2.3
+        id: cache-blender
+        uses: actions/cache@v4
+        with:
+          path: blender-4.2.3-linux-x64
+          key: blender-4.2.3-linux-x64
+
+      - name: Download Blender 4.2.3
+        if: steps.cache-blender.outputs.cache-hit != 'true'
+        run: |
+          curl -L -o blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          tar -xf blender.tar.xz
+          rm blender.tar.xz
+
+      - name: Render scene with Cycles
+        run: |
+          ./blender-4.2.3-linux-x64/blender -b -P steampunk_plaza_blender.py
+
+      - name: Upload render artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-output
+          path: renders/render_0001.png
+
+      - name: Commit rendered image to repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add renders/render_0001.png
+          git commit -m "Render Cycles output [skip ci]" || echo "No changes to commit"
+          git push
